@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { compileExcludes, globToRegExp } from '../../src/core/glob.ts';
-import { branchWorksetName, changedFiles, commitFromArg, commitPickerMatches, detectBaseBranch, historyItemCommits, parseHistoryItemDrag, parseHistoryItemUri } from '../../src/core/git.ts';
+import { changedFiles, commitFromArg, commitPickerMatches, detectBaseBranch, parseHistoryItemDrag, parseHistoryItemUri } from '../../src/core/git.ts';
 import {
 	addEntries,
 	formatGitOrigin,
@@ -11,9 +11,9 @@ import {
 	renameEntries,
 	sanitizeEntries,
 	serializeWorksets,
+	setDateTimeFormat,
 	sortWorksets,
 	touchIndex,
-	validateWorksetName,
 	worksetLabel,
 	type Workset,
 	type WorksetEntry,
@@ -177,20 +177,27 @@ describe('model', () => {
 		assert.deepEqual(sanitizeEntries('nope'), []);
 	});
 
-	test('validateWorksetName allows empty names but rejects case-insensitive duplicates', () => {
-		let existing: Workset[] = [
-			{ id: '1', name: 'Feature', createdAt: '', entries: [] },
-			{ id: '2', name: '', createdAt: '', entries: [] },
-		];
-		assert.equal(validateWorksetName('  ', existing), undefined);
-		assert.ok(validateWorksetName('feature', existing));
-		assert.equal(validateWorksetName('feature', existing, '1'), undefined);
-	});
-
 	test('worksetLabel shows the local creation time for unnamed worksets', () => {
 		let createdAt = new Date(2026, 10, 20, 9, 5).toISOString();
 		assert.equal(worksetLabel({ name: '', createdAt }), '2026-11-20 09:05');
 		assert.equal(worksetLabel({ name: 'Bug 42', createdAt }), 'Bug 42');
+	});
+
+	test('dateTimeFormat "locale" follows the locale; "iso" is fixed', () => {
+		let created = new Date(2026, 10, 23, 15, 49).toISOString();
+		let label = (createdAt: string): string => worksetLabel({ name: '', createdAt }).replace(/\s/g, ' ');
+		let old = new Date(2025, 0, 1, 12, 0).toISOString();
+		try {
+			setDateTimeFormat('locale', 'en-US');
+			// ICU versions differ in the space before AM/PM (normal or narrow no-break), so spaces are normalized.
+			assert.equal(label(created), '11/23/26, 3:49 PM');
+			assert.equal(formatRelativeTime(old), '1/1/25', 'old times become dates in the same format');
+			setDateTimeFormat('locale', 'sv');
+			assert.equal(label(created), '2026-11-23 15:49');
+		} finally {
+			setDateTimeFormat('iso');
+		}
+		assert.equal(label(created), '2026-11-23 15:49');
 	});
 
 	test('sortWorksets by last used falls back to creation time', () => {
@@ -208,7 +215,7 @@ describe('model', () => {
 		assert.equal(formatRelativeTime('2026-01-10T11:59:30Z', now), 'just now');
 		assert.equal(formatRelativeTime('2026-01-10T09:00:00Z', now), '3 h ago');
 		assert.equal(formatRelativeTime('2026-01-09T11:00:00Z', now), 'yesterday');
-		assert.equal(formatRelativeTime('2025-01-01T00:00:00Z', now), '2025-01-01');
+		assert.equal(formatRelativeTime('2025-01-01T12:00:00Z', now), '2025-01-01', 'older than 30 days: the local date');
 	});
 });
 
@@ -293,11 +300,6 @@ describe('git', () => {
 		assert.equal(detectBaseBranch(['feature', 'other'], 'feature'), undefined);
 	});
 
-	test('branchWorksetName uses the branch unless the name is taken (ignoring case)', () => {
-		assert.equal(branchWorksetName('feature/login', ['Other']), 'feature/login');
-		assert.equal(branchWorksetName('feature/login', ['Feature/Login']), '');
-	});
-
 	test('commitFromArg accepts refs and Timeline-like items', () => {
 		assert.equal(commitFromArg(' HEAD~1 '), 'HEAD~1');
 		assert.equal(commitFromArg({ ref: '1a2b3c4d', id: 'x' }), '1a2b3c4d');
@@ -316,7 +318,7 @@ describe('git', () => {
 		assert.deepEqual(commitPickerMatches('', hashes), { hashMatches: [], offerRef: false });
 	});
 
-	test('Source Control graph: drag payloads, commit URIs and menu arguments', () => {
+	test('Source Control graph: drag payloads and commit URIs', () => {
 		let drag = JSON.stringify([
 			{ name: 'repo 1a2b3c4', resource: { scheme: 'scm-history-item', path: 'c:\\repo' }, historyItem: { id: '1a2b3c4d5e', parentIds: [] } },
 			{ historyItem: { id: 'not-a-hash' } },
@@ -328,11 +330,6 @@ describe('git', () => {
 			rootPath: '/repo',
 		});
 		assert.equal(parseHistoryItemUri('/repo', '{'), undefined);
-		let item = { id: 'abcdef12', parentIds: ['0000000'] };
-		assert.deepEqual(historyItemCommits([{ rootUri: {} }, item, [item, { id: 'fedcba98', parentIds: [] }], { id: 'abcdef12' }]), [
-			'abcdef12',
-			'fedcba98',
-		]);
 	});
 });
 

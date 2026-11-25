@@ -1,23 +1,12 @@
 import * as vscode from 'vscode';
 import type { WorksetActions } from './actions.ts';
-import { branchWorksetName, commitFromArg, commitPickerMatches, CONFIRM_ABOVE, historyItemCommits, type HistoryItemRef } from './core/git.ts';
+import { commitFromArg, commitPickerMatches, CONFIRM_ABOVE, type HistoryItemRef } from './core/git.ts';
 import { formatRelativeTime, type Workset } from './core/model.ts';
 import type { ChangeSet, GitRepository, GitService } from './git.ts';
 import type { WorksetStore } from './store.ts';
+import { ACTIVE_VIEW_ID } from './views.ts';
 
 const STAT_CONCURRENCY = 32;
-
-/** The repository root from a graph menu argument: a SourceControl (`rootUri`), live or as plain data. */
-function rootUriOf(value: unknown): vscode.Uri | undefined {
-	let rootUri = (value as { rootUri?: unknown } | undefined)?.rootUri;
-	if (rootUri instanceof vscode.Uri) {
-		return rootUri;
-	}
-	let parts = rootUri as { scheme?: unknown; path?: unknown } | undefined;
-	return typeof parts?.scheme === 'string' && typeof parts.path === 'string'
-		? vscode.Uri.from({ scheme: parts.scheme, path: parts.path })
-		: undefined;
-}
 
 async function exists(uri: vscode.Uri): Promise<boolean> {
 	try {
@@ -48,10 +37,14 @@ export function scmUris(args: readonly unknown[]): vscode.Uri[] {
 }
 
 /** Adding files from Git: the current branch, a commit, or Source Control and Timeline items. */
-export class GitActions {
+export class GitActions implements vscode.Disposable {
 	private readonly git: GitService;
 	private readonly actions: WorksetActions;
 	private readonly store: WorksetStore;
+	private running: string | undefined;
+	private readonly busyEmitter = new vscode.EventEmitter<void>();
+	/** Fires when a Git add starts or finishes. */
+	readonly onDidChangeBusy = this.busyEmitter.event;
 
 	constructor(git: GitService, actions: WorksetActions, store: WorksetStore) {
 		this.git = git;
@@ -59,23 +52,60 @@ export class GitActions {
 		this.store = store;
 	}
 
+	/** What's being added right now (e.g. "feature/login"), or undefined when idle. */
+	get busy(): string | undefined {
+		return this.running;
+	}
+
+	/**
+	 * Runs one Git add at a time, since reading a big branch can take a while. Meanwhile the status bar
+	 * and the Workset view show progress, and the Git commands are disabled (`fileWorksets.gitBusy`).
+	 */
+	private async exclusive(label: string, work: () => Promise<void>): Promise<void> {
+		if (this.running !== undefined) {
+			vscode.window.setStatusBarMessage(`$(loading~spin) Still adding files from ${this.running}…`, 3000);
+			return;
+		}
+		this.setRunning(label);
+		try {
+			let title = `Adding files from ${label}…`;
+			await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title }, () =>
+				vscode.window.withProgress({ location: { viewId: ACTIVE_VIEW_ID } }, work),
+			);
+		} finally {
+			this.setRunning(undefined);
+		}
+	}
+
+	private setRunning(label: string | undefined): void {
+		this.running = label;
+		void vscode.commands.executeCommand('setContext', 'fileWorksets.gitBusy', label !== undefined);
+		this.busyEmitter.fire();
+	}
+
+	dispose(): void {
+		this.busyEmitter.dispose();
+	}
+
 	async addBranchFiles(): Promise<void> {
 		if (!this.actions.requireWorkspace()) {
 			return;
 		}
-		let repo = await this.git.chooseRepository();
-		let changes = repo && (await this.git.branchChanges(repo));
-		if (!changes) {
-			return;
-		}
-		// Named after the branch, if that name is free: a workset created for this, or an unnamed empty one.
-		let newName = branchWorksetName(changes.label, this.store.all.map((w) => w.name));
-		let active = this.store.active;
-		let rename = active && !active.name && active.entries.length === 0 && newName ? active.id : undefined;
-		await this.add(changes, newName);
-		if (rename && (this.store.get(rename)?.entries.length ?? 0) > 0) {
-			this.store.rename(rename, newName);
-		}
+		await this.exclusive(this.git.currentBranch() ?? 'branch', async () => {
+			let repo = await this.git.chooseRepository();
+			let changes = repo && (await this.git.branchChanges(repo));
+			if (!changes) {
+				return;
+			}
+			// Named after the branch: a workset created for this, or an active one that's unnamed and empty.
+			let newName = changes.label;
+			let active = this.store.active;
+			let rename = active && !active.name && active.entries.length === 0 ? active.id : undefined;
+			await this.add(changes, newName);
+			if (rename && (this.store.get(rename)?.entries.length ?? 0) > 0) {
+				this.store.rename(rename, newName);
+			}
+		});
 	}
 
 	/** Adds the files of a commit: `ref` if given (hash, tag, Timeline item), otherwise picked. */
@@ -89,24 +119,19 @@ export class GitActions {
 			return;
 		}
 		let commit = commitFromArg(ref) ?? (await this.pickCommit(repo));
-		let changes = commit && (await this.git.commitChanges(repo, commit));
-		if (changes) {
-			await this.add(changes);
+		if (!commit) {
+			return;
 		}
+		let label = /^[0-9a-f]{8,}$/i.test(commit) ? commit.slice(0, 7) : commit;
+		await this.exclusive(label, async () => {
+			let changes = await this.git.commitChanges(repo, commit);
+			if (changes) {
+				await this.add(changes);
+			}
+		});
 	}
 
-	/**
-	 * Right-click on commits in the Source Control graph. Arguments are the repository (a SourceControl,
-	 * possibly only as plain data) and the selected history items.
-	 */
-	async addHistoryItems(...args: unknown[]): Promise<void> {
-		let rootUri = args.map(rootUriOf).find((uri) => uri !== undefined);
-		await this.addCommits(
-			historyItemCommits(args).map((commit) => ({ commit, ...(rootUri ? { rootPath: rootUri.fsPath } : {}) })),
-		);
-	}
-
-	/** Adds the files of commits dragged from the graph or right-clicked there, to `target` or the active workset. */
+	/** Adds the files of commits dragged from the Source Control graph, to `target` or the active workset. */
 	async addCommits(refs: readonly HistoryItemRef[], target?: Workset): Promise<void> {
 		if (refs.length === 0 || !this.actions.requireWorkspace()) {
 			return;
@@ -116,6 +141,11 @@ export class GitActions {
 		if (!repo) {
 			return;
 		}
+		let first = refs[0]!.commit.slice(0, 7);
+		await this.exclusive(refs.length === 1 ? first : `${refs.length} commits`, () => this.addCommitsFrom(repo, refs, target));
+	}
+
+	private async addCommitsFrom(repo: GitRepository, refs: readonly HistoryItemRef[], target?: Workset): Promise<void> {
 		let uris = new Map<string, vscode.Uri>();
 		let labels: string[] = [];
 		for (let { commit } of refs) {

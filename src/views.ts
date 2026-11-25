@@ -2,8 +2,6 @@ import * as vscode from 'vscode';
 import { describeWorkset, sortedWorksets, type WorksetActions } from './actions.ts';
 import { HISTORY_ITEM_MIME, HISTORY_ITEM_SCHEME, parseHistoryItemDrag, parseHistoryItemUri, type HistoryItemRef } from './core/git.ts';
 import {
-	formatGitOrigin,
-	formatRelativeTime,
 	sameRoot,
 	sanitizeEntries,
 	worksetLabel,
@@ -13,6 +11,7 @@ import {
 import { isSameOrUnder } from './core/paths.ts';
 import { isFileNode, nodeId, type FileNode, type FileTreeService, type TreeNode, type WorksetNode } from './fileTree.ts';
 import type { Location, WorkspaceRoots } from './roots.ts';
+import { worksetHover } from './hover.ts';
 import type { WorksetStore } from './store.ts';
 
 export const ACTIVE_VIEW_ID = 'fileWorksets.files';
@@ -23,10 +22,6 @@ export const LIST_VIEW_ID = 'fileWorksets.list';
  */
 export const ENTRIES_MIME = 'application/vnd.file-worksets.entries+json';
 const URI_LIST = 'text/uri-list';
-
-function escapeMarkdown(text: string): string {
-	return text.replace(/[\\`*_{}[\]()#+\-.!|<>]/g, '\\$&');
-}
 
 /**
  * Sets a context key once a view has delivered its first items. Empty-view messages wait for it:
@@ -171,6 +166,8 @@ export class ActiveFilesProvider implements vscode.TreeDataProvider<ActiveNode>,
 	private loaded = false;
 	/** Current Git branch, for the "Add Files from Branch" row; undefined without a repository. */
 	currentBranch: (() => string | undefined) | undefined;
+	/** What a running Git add is adding from, if one is running. */
+	gitBusy: (() => string | undefined) | undefined;
 	dropCommits: CommitDropHandler | undefined;
 
 	constructor(store: WorksetStore, tree: FileTreeService, actions: WorksetActions, roots: WorkspaceRoots) {
@@ -209,7 +206,18 @@ export class ActiveFilesProvider implements vscode.TreeDataProvider<ActiveNode>,
 		if (!node && children.length === 0 && this.store.hasStorage) {
 			children = [...(this.store.active ? EMPTY_ACTIONS : NO_ACTIVE_ACTIONS)];
 			let branch = this.currentBranch?.();
-			if (branch) {
+			let busy = this.gitBusy?.();
+			if (busy) {
+				// Replaces the button while it runs, so it can't be clicked again.
+				children.push({
+					kind: 'action',
+					id: 'add-branch',
+					label: 'Adding files…',
+					description: busy,
+					tooltip: `Adding files from ${busy}`,
+					icon: 'loading~spin',
+				});
+			} else if (branch) {
 				children.push({
 					kind: 'action',
 					id: 'add-branch',
@@ -348,20 +356,17 @@ export class WorksetsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		item.iconPath = new vscode.ThemeIcon(isActive ? 'pass-filled' : 'circle-large-outline');
 		item.description = workset ? `${isActive ? 'active · ' : ''}${describeWorkset(workset)}` : '';
 		item.contextValue = isActive ? 'workset.active' : 'workset';
-		if (workset) {
-			let tooltip = new vscode.MarkdownString();
-			tooltip.appendMarkdown(`**${escapeMarkdown(name)}**${isActive ? ' (active)' : ''}\n\n`);
-			tooltip.appendMarkdown(`${describeWorkset(workset)}  \n`);
-			tooltip.appendMarkdown(`Created ${formatRelativeTime(workset.createdAt)}`);
-			if (workset.git) {
-				tooltip.appendMarkdown(` on ${escapeMarkdown(formatGitOrigin(workset.git))}`);
-			}
-			tooltip.appendMarkdown('  \n');
-			tooltip.appendMarkdown(`Last used ${formatRelativeTime(this.store.lastUsedTimes[workset.id])}`);
-			item.tooltip = tooltip;
-		}
+		// The tooltip is left out here and built in resolveTreeItem when hovered, so its relative times are current.
 		if (!isActive) {
 			item.command = { command: 'fileWorksets.activateWorkset', title: 'Activate Workset', arguments: [node] };
+		}
+		return item;
+	}
+
+	resolveTreeItem(item: vscode.TreeItem, node: TreeNode): vscode.TreeItem {
+		let workset = isFileNode(node) ? undefined : this.store.get(node.id);
+		if (workset) {
+			item.tooltip = worksetHover(workset, this.store.lastUsedTimes);
 		}
 		return item;
 	}

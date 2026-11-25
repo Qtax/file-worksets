@@ -11,6 +11,9 @@ A focused, Explorer-like sidebar for the files that matter to the task at hand. 
 
 See [FEATURES.md](FEATURES.md) for the full feature list and what's planned next.
 
+> **Note:** AI-assisted. Designed and tested by the author, coded mostly by AI agents, and reviewed by other frontier AI models.
+
+
 ## Storage
 
 By default worksets are saved in VS Code's per-workspace extension storage. Nothing is written to the repository, and each workspace and editor keeps its own worksets. To share worksets through the repository, set `fileWorksets.storageLocation` to `workspaceFolder`. They're then saved to `.vscode/file-worksets.json` as workspace-relative paths, which you can commit or add to `.gitignore`.
@@ -18,6 +21,7 @@ By default worksets are saved in VS Code's per-workspace extension storage. Noth
 New worksets have no name and are shown by their creation time until you rename them (pencil button or <kbd>F2</kbd>). Adding a file while no workset is active creates one.
 
 The active workset and last-used times are always kept in VS Code's per-workspace storage, so switching worksets never changes the file.
+
 
 ## Development
 
@@ -34,13 +38,17 @@ npm test               # typecheck + lint + unit + integration
 npm run package        # build a .vsix
 ```
 
+To check the minimum VS Code version in `engines.vscode`, run the integration tests against it: `VSCODE_TEST_VERSION=1.90.0 npm run test:integration` (PowerShell: `$env:VSCODE_TEST_VERSION='1.90.0'; npm run test:integration`). Keep `@types/vscode` at that same version, so the type check flags newer APIs.
+
 Press <kbd>F5</kbd> in VS Code to launch an Extension Development Host.
 
 **Folders:** `resources/` holds the files shipped in the extension package (the listing icon and the icon font). `design/` holds their sources, which aren't packaged: the icon as SVG, from which the icon font is built, and the original 1024×1024 listing icon, from which the 256×256 `resources/icon.png` is cropped and masked.
 
+
 ## License
 
 [MIT](LICENSE).
+
 
 ## Credits
 

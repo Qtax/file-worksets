@@ -1,16 +1,11 @@
 {
 	"name": "file-worksets",
 	"displayName": "File Worksets",
-	"description": "Hand-pick the files that matter for a task, save them as named worksets, and browse them in a focused Explorer-like view.",
+	"description": "Pick the files that matter for a task, save them as named worksets, and browse them in a focused Explorer-like tree view.",
 	"version": "0.1.0",
-	"publisher": "local",
-	"private": true,
+	"publisher": "qtax",
 	"license": "MIT",
 	"icon": "resources/icon.png",
-	"type": "module",
-	"engines": {
-		"vscode": "^1.100.0"
-	},
 	"categories": [
 		"Other"
 	],
@@ -21,13 +16,54 @@
 		"explorer",
 		"task"
 	],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/qtax/file-worksets"
+	},
+	"homepage": "https://github.com/qtax/file-worksets#readme",
+	"bugs": {
+		"url": "https://github.com/qtax/file-worksets/issues"
+	},
+	"engines": {
+		"vscode": "^1.90.0"
+	},
 	"main": "./dist/extension.cjs",
 	"activationEvents": [
 		"onStartupFinished"
 	],
-	"enabledApiProposals": [
-		"contribSourceControlHistoryItemMenu"
-	],
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node esbuild.mjs",
+		"watch": "node esbuild.mjs --watch",
+		"typecheck": "tsc -p .",
+		"test:unit": "node --test \"test/unit/**/*.test.ts\"",
+		"pretest:integration": "node esbuild.mjs && node esbuild.mjs --tests",
+		"test:integration": "vscode-test",
+		"test": "npm run typecheck && npm run lint && npm run test:unit && npm run test:integration",
+		"vscode:prepublish": "node esbuild.mjs --production",
+		"package": "vsce package --no-dependencies --no-rewrite-relative-links",
+		"lint": "eslint ."
+	},
+	"devDependencies": {
+		"@stylistic/eslint-plugin": "6.0.1",
+		"@types/mocha": "10.0.10",
+		"@types/node": "24.19.2",
+		"@types/vscode": "1.90.0",
+		"@typescript/typescript6": "6.0.2",
+		"@vscode/test-cli": "0.0.15",
+		"@vscode/test-electron": "3.1.0",
+		"@vscode/vsce": "4.1.1",
+		"esbuild": "0.28.2",
+		"eslint": "10.15.0",
+		"eslint-plugin-prefer-let": "4.2.2",
+		"mocha": "12.0.3",
+		"typescript": "7.0.2",
+		"typescript-eslint": "8.73.0"
+	},
+	"overrides": {
+		"typescript": "$typescript"
+	},
 	"contributes": {
 		"views": {
 			"explorer": [
@@ -183,23 +219,21 @@
 				"command": "fileWorksets.addBranchFiles",
 				"title": "Add Files from Branch",
 				"category": "File Worksets",
-				"icon": "$(git-branch)"
+				"icon": "$(git-branch)",
+				"enablement": "!fileWorksets.gitBusy"
 			},
 			{
 				"command": "fileWorksets.addCommitFiles",
 				"title": "Add Files from Commit...",
 				"category": "File Worksets",
-				"icon": "$(git-commit)"
+				"icon": "$(git-commit)",
+				"enablement": "!fileWorksets.gitBusy"
 			},
 			{
 				"command": "fileWorksets.addTimelineCommit",
 				"title": "Add Files from This Commit to Workset",
-				"category": "File Worksets"
-			},
-			{
-				"command": "fileWorksets.addHistoryItems",
-				"title": "Add Files to Workset",
-				"category": "File Worksets"
+				"category": "File Worksets",
+				"enablement": "!fileWorksets.gitBusy"
 			},
 			{
 				"command": "fileWorksets.addScmResources",
@@ -446,10 +480,6 @@
 				},
 				{
 					"command": "fileWorksets.addScmResources",
-					"when": "false"
-				},
-				{
-					"command": "fileWorksets.addHistoryItems",
 					"when": "false"
 				}
 			],
@@ -726,13 +756,6 @@
 					"when": "timelineItem =~ /git:file:commit\\b/",
 					"group": "z_fileWorksets@1"
 				}
-			],
-			"scm/historyItem/context": [
-				{
-					"command": "fileWorksets.addHistoryItems",
-					"when": "scmProvider == git",
-					"group": "z_fileWorksets@1"
-				}
 			]
 		},
 		"keybindings": [
@@ -889,6 +912,20 @@
 					"default": "created",
 					"description": "Sort order of the Worksets view."
 				},
+				"fileWorksets.dateTimeFormat": {
+					"type": "string",
+					"enum": [
+						"iso",
+						"locale"
+					],
+					"enumDescriptions": [
+						"ISO date and 24-hour time, for example `2026-11-23 15:49`, regardless of language.",
+						"VS Code's display language, for example `11/23/26, 3:49 PM` in English (US). Set with **Configure Display Language** or `\"locale\"` in `argv.json`; the operating system's regional format isn't used by VS Code."
+					],
+					"default": "iso",
+					"scope": "window",
+					"markdownDescription": "How dates and times are shown: as the name of unnamed worksets and in the status bar hover."
+				},
 				"fileWorksets.showStatusBarItem": {
 					"type": "boolean",
 					"default": true,
@@ -941,36 +978,5 @@
 				}
 			}
 		}
-	},
-	"scripts": {
-		"build": "node esbuild.mjs",
-		"watch": "node esbuild.mjs --watch",
-		"typecheck": "tsc -p .",
-		"test:unit": "node --test \"test/unit/**/*.test.ts\"",
-		"pretest:integration": "node esbuild.mjs && node esbuild.mjs --tests",
-		"test:integration": "vscode-test",
-		"test": "npm run typecheck && npm run lint && npm run test:unit && npm run test:integration",
-		"vscode:prepublish": "node esbuild.mjs --production",
-		"package": "vsce package --no-dependencies --no-rewrite-relative-links",
-		"lint": "eslint ."
-	},
-	"devDependencies": {
-		"@stylistic/eslint-plugin": "6.0.1",
-		"@types/mocha": "10.0.10",
-		"@types/node": "24.19.2",
-		"@types/vscode": "1.100.0",
-		"@typescript/typescript6": "6.0.2",
-		"@vscode/test-cli": "0.0.15",
-		"@vscode/test-electron": "3.1.0",
-		"@vscode/vsce": "4.1.1",
-		"esbuild": "0.28.2",
-		"eslint": "10.15.0",
-		"eslint-plugin-prefer-let": "4.2.2",
-		"mocha": "12.0.3",
-		"typescript": "7.0.2",
-		"typescript-eslint": "8.73.0"
-	},
-	"overrides": {
-		"typescript": "$typescript"
 	}
 }

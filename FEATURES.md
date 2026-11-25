@@ -26,13 +26,13 @@
   - Multi-root workspaces show one top-level node per workspace folder that has entries.
 - **Worksets** (the list of worksets)
   - Lists all saved worksets. The active one has a filled check icon, a highlighted name, and an "active" description.
-  - Each item shows its file and folder counts. The tooltip shows when it was created and last used.
+  - Each item shows its file and folder counts. Its hover has the same content as the status bar hover, without the action links. It's built when you hover, so its relative times are current.
   - Clicking an inactive workset activates it. Expanding any workset browses its files without activating it.
   - Sort by creation date (default, newest first), last used, or name using the title-bar **Sort** button (`fileWorksets.sortOrder`).
-- **Status bar item** showing the active workset, with the extension's own icon. The icon (documents with a star; source `design/worksets.svg`) is bundled as a one-glyph icon font (`resources/file-worksets.woff`) and contributed as `$(file-worksets)`, which both views and the status bar use, so it follows the theme like built-in icons. Clicking it opens Switch/New Workset. Turn it off with `fileWorksets.showStatusBarItem`. It can't be a drop target: VS Code's status bar API has no drag and drop.
+- **Status bar item** showing the active workset, with the extension's own icon. The icon (documents with a star; source `design/worksets.svg`) is bundled as a one-glyph icon font (`resources/file-worksets.woff`) and contributed as `$(file-worksets)`, which both views and the status bar use, so it follows the theme like built-in icons. Clicking it opens Switch/New Workset. Its hover, like Git's, is compact: the name with faded file and folder counts, then relative times, "Created 2 days ago" with a faded "used 5 min ago" on the same line (left out when it's the creation time; an HTML span in the theme's description color, which VS Code allows in hovers), and the branch and commit it was created at in code style on their own line. The hover is refreshed every minute so the relative times stay current. The text can be selected and copied, plus links: Switch, Rename, Add Active Editor and Deactivate (Switch, New Workset and Add Active Editor when none is active). Turn it off with `fileWorksets.showStatusBarItem`. It can't be a drop target: VS Code's status bar API has no drag and drop.
 - **Explorer marks for the active workset.** Names of files and folders in the active workset are tinted with a themeable color, `fileWorksets.worksetFileForeground`. It defaults to the keyword purple of the default themes mixed 30% toward the default text color (`#C79BC4` in Dark+, `#981DB6` in Light+), so it reads as a light tint of normal text. High contrast themes use their `charts.purple`. Extension colors can't be computed from the theme at runtime, so these are fixed values per theme type. Override it with `workbench.colorCustomizations`. Their parent folders get VS Code's small "contains" dot, like Git's.
   - For folders added as a whole, only the folder itself is marked.
-  - The tooltip names the workset.
+  - The hover just says "In active workset", without the workset's name, since VS Code adds it to every hover of the file (also in the Workset view).
   - `fileWorksets.explorerDecoration` switches between `color` (default; least crowded next to Git's letters), `badge`, `both`, and `off`.
   - The badge text is set with `fileWorksets.explorerDecorationBadge`: ★ by default, at most 2 characters. VS Code only allows text badges, not icons.
   - On files that Git also colors (modified, untracked, …), Git's color may take precedence.
@@ -42,14 +42,16 @@
 
 ### Managing worksets
 
-- Create, rename, duplicate, and delete worksets. The active workset can also be deleted from the Workset view "…" (More Actions) menu. Deleting happens right away, without a confirmation dialog. A notification ("Deleted workset "…".") offers **Undo**, which brings the worksets back with the same ID, name, creation time, files, and last-used time. A deleted active workset becomes active again, unless you've activated another one in the meantime. If its name was taken in the meantime, the restored workset becomes unnamed.
-- **New worksets have no name.** They're shown by their creation time ("2026-11-20 23:51") until you rename them. Renaming is easy from several places:
-  - The pencil button on the row.
-  - <kbd>F2</kbd> in the Worksets list.
-  - The right-click menu.
-  - The Workset view "…" menu.
-  - The rename button in Switch/New Workset.
-  Clearing the name makes the workset unnamed again. Names must be unique, ignoring case.
+- Create, rename, duplicate, and delete worksets. The active workset can also be deleted from the Workset view "…" (More Actions) menu. Deleting happens right away, without a confirmation dialog. A notification ("Deleted workset "…".") offers **Undo**, which brings the worksets back with the same ID, name, creation time, files, and last-used time. A deleted active workset becomes active again, unless you've activated another one in the meantime.
+- **New worksets have no name.** They're shown by their creation time ("2026-11-20 23:51") until you rename them.
+  - **Date and time format** (`fileWorksets.dateTimeFormat`): `iso` (default) is always ISO date and 24-hour time. `locale` follows VS Code's display language, for example "11/20/26, 11:51 PM" in English (US). VS Code doesn't use the operating system's regional format; its locale can be changed with *Configure Display Language* or `"locale"` in `argv.json` (for example `sv` gives ISO dates with an English UI when no Swedish language pack is installed). Applies to unnamed workset names and to dates in hovers (times older than 30 days are shown as a date instead of "… ago").
+  - Renaming is easy from several places:
+    - The pencil button on the row.
+    - <kbd>F2</kbd> in the Worksets list.
+    - The right-click menu.
+    - The Workset view "…" menu.
+    - The rename button in Switch/New Workset.
+  - Clearing the name makes the workset unnamed again. Names are only labels (worksets are identified by a stable ID), so several worksets may share a name.
 - <kbd>Delete</kbd> (<kbd>Cmd+Backspace</kbd> on macOS) on selected worksets in the Worksets list deletes them, with Undo in the notification. With several worksets selected, all of them are deleted at once, from the key or the context menu. **Delete Workset** in the Command Palette opens a multi-select picker.
 - **Switch/New Workset…** (palette, status bar, Workset view toolbar) opens a Quick Pick in the same order as the Worksets list (`fileWorksets.sortOrder`). The active workset is highlighted when it opens (or **No Active Workset** if none is active), so you see where you are. The Quick Pick also has inline rename and delete buttons and a **New Workset** entry. The other workset pickers (Add to Workset…, Copy/Move to Workset…, Delete Workset from the palette) use the same order.
 - Switching only updates the sidebar. It never opens or closes tabs, changes Git state, or modifies files. Workset definitions aren't rewritten either; only the active workset and last-used time are recorded in VS Code's workspace state.
@@ -78,17 +80,18 @@ Uses VS Code's built-in Git extension, read-only. Without Git or a repository, t
 
 - **Add Files from Branch:** adds the files *committed* on the current branch since it left its base branch. Deletions are skipped and renames use the new path; uncommitted and untracked changes aren't included.
   - **Base branch:** `fileWorksets.git.baseBranch`, otherwise detected (`origin/HEAD`, then `main`, `master`, `develop`; never the current branch), otherwise picked once and remembered per repository.
-  - If no workset is active, the new one is named after the branch, if that name is free. The same goes for an active workset that's unnamed and empty.
+  - If no workset is active, the new one is named after the branch. The same goes for an active workset that's unnamed and empty.
 - **Add Files from Commit…:** a picker of recent commits (HEAD marked *current*). Typing or pasting a hash (short or full) shows the matching commit even though the list only displays short hashes; any other hash, tag or ref (no spaces) offers *Use "…"*. Files are compared with the first parent; a root commit with the empty tree. Files that no longer exist are skipped and counted.
 - Adding more than 200 files asks for confirmation first.
+- **While it runs** (reading a big branch can take a while): the status bar shows a spinner with "Adding files from …", the Workset view shows a progress bar, the empty-state **Add Files from Branch** row turns into a spinning "Adding files…" row, and the Git add commands are disabled (`fileWorksets.gitBusy`). Only one Git add runs at a time; starting another meanwhile just shows "Still adding files from …".
 - **Where:** the Workset view "…" menu, the Command Palette, and an **Add Files from Branch** row (showing the branch) in the empty and no-active states.
 - **Source Control view:** **Add to Active Workset** on files and on the Staged/Changes/Untracked/Merge groups. Deleted files are skipped.
 - **Timeline view:** **Add Files from This Commit to Workset** on Git commits of a file.
 - **Source Control graph:**
   - **Drag** one or more commits onto the Workset view (adds to the active workset, or creates one), onto a workset in the Worksets list, or onto empty space there (creates a new workset).
-  - **Right-click** a commit → **Add Files to Workset**. This menu is a *proposed* VS Code API (`contribSourceControlHistoryItemMenu`, declared in `enabledApiProposals`): it works when running from source (F5). For an installed build, add `"enable-proposed-api": ["local.file-worksets"]` to `argv.json` (Command Palette → *Preferences: Configure Runtime Arguments*) and restart. Without it, VS Code logs a warning and simply doesn't show the entry. Extensions using proposed APIs can't be published to the Marketplace.
+  - **Right-click** on a commit isn't offered: that menu (`scm/historyItem/context`) is still a proposed VS Code API, which Marketplace extensions can't use. See the to-do list.
   - **Files inside an expanded commit** can't be added from the graph: VS Code doesn't let extensions contribute to their context menu (not even as a proposed API), and they don't carry drag data.
-- **Created at:** new worksets record the branch and commit they were created at (`"git": { "branch", "commit" }` in storage, plus `root` in multi-root). Shown in the workset tooltip ("Created 2 hours ago on feature/login @ 1a2b3c4") and the Switch/New Workset picker. Older worksets have no record.
+- **Created at:** new worksets record the branch and commit they were created at (`"git": { "branch", "commit" }` in storage, plus `root` in multi-root). Shown in the hovers of the status bar item and of worksets in the list (a branch line such as `feature/login` @ `1a2b3c4`), and in the Switch/New Workset picker. Older worksets have no record.
 
 ### Auto-add
 
@@ -189,6 +192,7 @@ VS Code doesn't let extensions reuse the Explorer's own context menu in their vi
 ### Automation ideas
 
 - [ ] Create a workset from search results, a PR, or Problems.
+- [ ] **Right-click a commit in the Source Control graph → Add Files to Workset**, once VS Code finalizes the `contribSourceControlHistoryItemMenu` proposal (`scm/historyItem/context` menu). It has been proposed since January 2024 (VS Code 1.86) and unchanged since August 2024; extensions using proposed APIs can't be published to the Marketplace. It was implemented and then removed for that reason, so the code is in Git history: a command receiving the repository (`rootUri`) and the selected history items (`{ id, parentIds }`), passing their IDs to the same code that handles dragged commits. Until then, commits can be dragged from the graph.
 - [ ] Auto-add ignore list (globs such as `**/*.lock` or generated files), or limiting auto-add to files under certain folders.
 - [ ] Suggest related files, for example a test next to its source (`foo.ts` ↔ `foo.test.ts`).
 - [ ] Optionally restore a workset's editors on switch. This would be opt-in, since switching must have no side effects by default.

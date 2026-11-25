@@ -5,8 +5,9 @@ import { ActiveEditorRevealer } from './autoReveal.ts';
 import { DeletionTracker } from './deletions.ts';
 import { GitService } from './git.ts';
 import { GitActions } from './gitActions.ts';
+import { statusBarHover } from './hover.ts';
 import { WorksetFileDecorations } from './decorations.ts';
-import { touchIndex, worksetLabel, type SortOrder } from './core/model.ts';
+import { setDateTimeFormat, touchIndex, worksetLabel, type SortOrder } from './core/model.ts';
 import { FileTreeService, isFileNode, isWorksetNode, MissingFileDecorations, type FileNode, type TreeNode } from './fileTree.ts';
 import { WorkspaceRoots } from './roots.ts';
 import { FileStorageBackend, MementoStorageBackend, STORAGE_FILE, type StorageBackend } from './storage.ts';
@@ -26,6 +27,7 @@ export interface FileWorksetsApi {
 	readonly revealer: ActiveEditorRevealer;
 	readonly decorations: WorksetFileDecorations;
 	readonly git: GitService;
+	readonly gitActions: GitActions;
 }
 
 function createBackend(context: vscode.ExtensionContext, roots: WorkspaceRoots): StorageBackend | undefined {
@@ -76,6 +78,12 @@ async function updateSetting(key: string, value: unknown): Promise<void> {
 	await config.update(key, value, target);
 }
 
+/** Applies `fileWorksets.dateTimeFormat`; `locale` uses VS Code's locale (the extension host's default). */
+function applyDateTimeFormat(): void {
+	let format = vscode.workspace.getConfiguration('fileWorksets').get<string>('dateTimeFormat', 'iso');
+	setDateTimeFormat(format === 'locale' ? 'locale' : 'iso');
+}
+
 function debounce(fn: () => void, ms: number): { (): void; dispose(): void } {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let debounced = (): void => {
@@ -86,6 +94,7 @@ function debounce(fn: () => void, ms: number): { (): void; dispose(): void } {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<FileWorksetsApi> {
+	applyDateTimeFormat();
 	let roots = new WorkspaceRoots(context.workspaceState);
 	let store = new WorksetStore(context.workspaceState, roots);
 	let tree = new FileTreeService(store, roots);
@@ -97,11 +106,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileWo
 	let gitActions = new GitActions(git, actions, store);
 	store.gitOrigin = () => git.origin((uri) => vscode.workspace.getWorkspaceFolder(uri)?.name);
 	activeFiles.currentBranch = () => git.currentBranch();
+	activeFiles.gitBusy = () => gitActions.busy;
 	activeFiles.dropCommits = (commits, target) => gitActions.addCommits(commits, target);
 	worksets.dropCommits = (commits, target) => gitActions.addCommits(commits, target);
-	context.subscriptions.push(store, activeFiles, worksets, new AutoAdder(store, roots), deletions, git);
+	context.subscriptions.push(store, activeFiles, worksets, new AutoAdder(store, roots), deletions, git, gitActions);
 	// The empty-state rows show the current branch.
-	context.subscriptions.push(git.onDidChange(() => activeFiles.refresh()));
+	context.subscriptions.push(git.onDidChange(() => activeFiles.refresh()), gitActions.onDidChangeBusy(() => activeFiles.refresh()));
 
 	let activeView = vscode.window.createTreeView(ACTIVE_VIEW_ID, {
 		treeDataProvider: activeFiles,
@@ -160,11 +170,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileWo
 		}
 		// Our own icon, contributed as an icon font in package.json (`contributes.icons`).
 		statusBar.text = `$(file-worksets) ${active ? worksetLabel(active) : 'No Workset'}`;
-		statusBar.tooltip = active
-			? `Active workset: ${worksetLabel(active)}. Click to switch or create a workset.`
-			: 'No active workset. Click to switch or create a workset.';
+		statusBar.tooltip = statusBarHover(active, store.lastUsedTimes);
 		statusBar.show();
 	};
+
+	// The status bar hover can't be built on demand, so its relative times are refreshed every minute.
+	let hoverTimer = setInterval(() => {
+		if (store.hasStorage) {
+			statusBar.tooltip = statusBarHover(store.active, store.lastUsedTimes);
+		}
+	}, 60_000);
+	context.subscriptions.push({ dispose: () => clearInterval(hoverTimer) });
 
 	context.subscriptions.push(
 		store.onDidChange(() => {
@@ -221,6 +237,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileWo
 				// source may not share.
 				let rootlessOwner = roots.isMultiRoot() ? roots.defaultRoot() : undefined;
 				await store.useBackend(createBackend(context, roots), { rootlessOwner });
+			}
+			if (event.affectsConfiguration('fileWorksets.dateTimeFormat')) {
+				applyDateTimeFormat();
+				refreshViews();
+				updateChrome();
 			}
 			if (
 				event.affectsConfiguration('fileWorksets.showStatusBarItem') ||
@@ -350,7 +371,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileWo
 	// From code or tests: a ref string; from the Timeline: (item, uri).
 	register('fileWorksets.addCommitFiles', (ref?: unknown, uri?: unknown) => gitActions.addCommitFiles(ref, uri));
 	register('fileWorksets.addTimelineCommit', (item?: unknown, uri?: unknown) => gitActions.addCommitFiles(item, uri));
-	register('fileWorksets.addHistoryItems', (...args: unknown[]) => gitActions.addHistoryItems(...args));
 	register('fileWorksets.addScmResources', (...args: unknown[]) => gitActions.addScmResources(...args));
 	register('fileWorksets.addOpenEditors', () => {
 		let uris = new Map<string, vscode.Uri>();
@@ -511,7 +531,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileWo
 	// Connects to the Git extension in the background; Git commands wait for it themselves.
 	void git.whenReady();
 
-	return { store, actions, activeFiles, worksets, activeView, listView, revealer, decorations, git };
+	return { store, actions, activeFiles, worksets, activeView, listView, revealer, decorations, git, gitActions };
 }
 
 export function deactivate(): void {}

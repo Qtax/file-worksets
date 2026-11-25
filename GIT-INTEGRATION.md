@@ -58,7 +58,7 @@ Add Files from Branch (button, menu, palette)
   → changes = repository.diffBetween(mergeBase, 'HEAD')
   → uris = changes without deletions, renames mapped to the new path
   → if uris.length > 200: confirm ("Add 340 files from feature/login?")
-  → if no workset is active: create one, named after the branch if the name is free
+  → if no workset is active: create one, named after the branch
   → actions.addUris(uris, workset)          // existing path; duplicates are no-ops
   → status bar: "Added 23 files from feature/login (4 already in)"
 ```
@@ -94,11 +94,11 @@ Add Files from Branch (button, menu, palette)
 
 **Where it's shown:**
 
-- **Workset tooltip** in the Worksets list: *"Created on feature/login @ 1a2b3c4"*.
+- **Hovers** of the status bar item and of worksets in the Worksets list: a branch line, *`feature/login` @ `1a2b3c4`*.
 - **Switch/New Workset picker:** in the detail line.
 - Worksets created before this feature show nothing.
 
-**Naming:** a workset created *by* Add Files from Branch is named after the branch (for example `feature/login`), if no other workset already uses that name, ignoring case. So is an active workset that's unnamed and still empty. Otherwise it stays unnamed and is labeled by its creation time, as today.
+**Naming:** a workset created *by* Add Files from Branch is named after the branch (for example `feature/login`). So is an active workset that's unnamed and still empty. Names don't have to be unique.
 
 ## UI entry points
 
@@ -114,7 +114,7 @@ Add Files from Branch (button, menu, palette)
 **Source Control graph** (checked in VS Code 1.147):
 
 - **Dragging commits** works with stable APIs. The graph puts a `scm-history-item` payload on the drag (`[{ resource, historyItem: { id, parentIds, … } }]`, where `resource.path` is the repository root), plus `scm-history-item:` URIs in the URI list. Both views accept it.
-- **Right-clicking a commit** (`scm/historyItem/context`) is a **proposed API** (`contribSourceControlHistoryItemMenu`). It's declared in `enabledApiProposals`, which works when running from source (F5), or in an installed build with `"enable-proposed-api": ["local.file-worksets"]` in `argv.json`. Such extensions can't be published to the Marketplace. Arguments: the repository (`rootUri`) and the selected history items (`{ id, parentIds }`).
+- **Right-clicking a commit** (`scm/historyItem/context`) is a **proposed API** (`contribSourceControlHistoryItemMenu`, proposed since January 2024). Extensions using it can't be published to the Marketplace, so it's not used; see the FEATURES.md to-do list. Its arguments would be the repository (`rootUri`) and the selected history items (`{ id, parentIds }`).
 - **Files inside an expanded commit:** not possible. Their menu (`SCMHistoryItemChangeContext`) isn't open to extensions at all, and they carry no drag data.
 
 ## Edge cases

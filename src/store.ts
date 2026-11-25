@@ -255,8 +255,7 @@ export class WorksetStore implements vscode.Disposable {
 	}
 
 	/**
-	 * Puts deleted worksets back with their IDs, creation times, entries and last-used times.
-	 * A name taken in the meantime is dropped (the workset becomes unnamed) to keep names unique.
+	 * Puts deleted worksets back with their IDs, names, creation times, entries and last-used times.
 	 * The workset becomes active again only if no other workset was activated in the meantime.
 	 */
 	restore(worksets: readonly Workset[], lastUsed: Readonly<Record<string, string>>, activeId?: string): void {
@@ -265,8 +264,7 @@ export class WorksetStore implements vscode.Disposable {
 			return;
 		}
 		for (let workset of restored) {
-			let nameTaken = workset.name && this.worksets.some((w) => w.name.toLowerCase() === workset.name.toLowerCase());
-			this.worksets = [...this.worksets, nameTaken ? { ...workset, name: '' } : workset];
+			this.worksets = [...this.worksets, workset];
 			let used = lastUsed[workset.id];
 			if (used) {
 				this.lastUsed[workset.id] = used;

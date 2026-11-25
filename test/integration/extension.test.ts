@@ -35,7 +35,7 @@ suite('File Worksets', () => {
 	};
 
 	suiteSetup(async () => {
-		let extension = vscode.extensions.getExtension<FileWorksetsApi>('local.file-worksets');
+		let extension = vscode.extensions.getExtension<FileWorksetsApi>('qtax.file-worksets');
 		assert.ok(extension);
 		api = await extension.activate();
 		let folder = vscode.workspace.workspaceFolders?.[0];
@@ -616,7 +616,15 @@ suite('File Worksets', () => {
 			api.store.setActive(undefined);
 			let rows = await api.activeFiles.getChildren();
 			assert.ok(rows.some((n) => n.kind === 'action' && n.id === 'add-branch' && n.description === 'feature'));
-			await vscode.commands.executeCommand('fileWorksets.addBranchFiles');
+			// While it runs, the row turns into a spinner and a second click does nothing.
+			let running = api.gitActions.addBranchFiles();
+			assert.equal(api.gitActions.busy, 'feature');
+			let busyRows = await api.activeFiles.getChildren();
+			assert.ok(busyRows.some((n) => n.kind === 'action' && n.id === 'add-branch' && n.command === undefined));
+			await api.gitActions.addBranchFiles();
+			assert.equal(api.gitActions.busy, 'feature', 'the second click returned at once; the first is still running');
+			await running;
+			assert.equal(api.gitActions.busy, undefined);
 			let branchSet = api.store.active;
 			assert.ok(branchSet);
 			created.push(branchSet.id);
@@ -633,19 +641,20 @@ suite('File Worksets', () => {
 			await vscode.commands.executeCommand('fileWorksets.addBranchFiles');
 			assert.equal(api.store.get(unnamed.id)?.name, 'feature');
 
-			// Source Control graph: right-click (repository + history items) and dragging a commit.
+			// Source Control graph: dragging commits.
 			await vscode.commands.executeCommand('fileWorksets.createWorkset', 'Graph');
 			let graphSet = api.store.active;
 			assert.ok(graphSet);
 			created.push(graphSet.id);
-			await vscode.commands.executeCommand('fileWorksets.addHistoryItems', { rootUri: root }, { id: head, parentIds: [] });
-			assert.deepEqual(api.store.get(graphSet.id)?.entries.map((e) => e.path), ['git/second.ts']);
 			let previousCommit = git('rev-parse', 'HEAD~1');
 			let drag = new vscode.DataTransfer();
 			drag.set(
 				'scm-history-item',
 				new vscode.DataTransferItem(
-					JSON.stringify([{ resource: { path: root.fsPath }, historyItem: { id: previousCommit, parentIds: [] } }]),
+					JSON.stringify([
+						{ resource: { path: root.fsPath }, historyItem: { id: head, parentIds: [] } },
+						{ resource: { path: root.fsPath }, historyItem: { id: previousCommit, parentIds: [] } },
+					]),
 				),
 			);
 			await api.activeFiles.handleDrop(undefined, drag);

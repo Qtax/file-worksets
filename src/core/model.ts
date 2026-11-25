@@ -175,34 +175,46 @@ export function dedupeEntries(entries: readonly WorksetEntry[]): WorksetEntry[] 
 	});
 }
 
-/** Empty names are allowed: the workset is then shown by its creation time. */
-export function validateWorksetName(
-	name: string,
-	worksets: readonly Workset[],
-	exceptId?: string,
-): string | undefined {
-	let trimmed = name.trim();
-	if (!trimmed) {
-		return undefined;
-	}
-	let lower = trimmed.toLowerCase();
-	if (worksets.some((w) => w.id !== exceptId && w.name.toLowerCase() === lower)) {
-		return `A workset named "${trimmed}" already exists.`;
-	}
-	return undefined;
-}
-
 function pad(value: number): string {
 	return String(value).padStart(2, '0');
 }
 
-/** Local "YYYY-MM-DD HH:mm", used as the label of unnamed worksets. */
+/** `iso`: local "YYYY-MM-DD HH:mm" (default); `locale`: VS Code's display language (e.g. "11/23/26, 3:49 PM"). */
+export type DateTimeFormat = 'iso' | 'locale';
+
+let dateTimeFormat: DateTimeFormat = 'iso';
+/** Undefined means the runtime's default, which in VS Code's extension host is VS Code's locale. */
+let dateTimeLocale: string | undefined;
+
+/** Sets how dates and times are shown everywhere (workset labels, hovers). */
+export function setDateTimeFormat(format: DateTimeFormat, locale?: string): void {
+	dateTimeFormat = format;
+	dateTimeLocale = locale;
+}
+
+function formatTime(date: Date): string {
+	return dateTimeFormat === 'locale'
+		? new Intl.DateTimeFormat(dateTimeLocale, { timeStyle: 'short' }).format(date)
+		: `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Local date (without time) in the configured format. */
+function formatDate(date: Date): string {
+	return dateTimeFormat === 'locale'
+		? new Intl.DateTimeFormat(dateTimeLocale, { dateStyle: 'short' }).format(date)
+		: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Local date and time in the configured format, used as the label of unnamed worksets. */
 export function formatCreatedAt(iso: string): string {
 	let date = new Date(iso);
 	if (Number.isNaN(date.getTime())) {
 		return 'Unnamed workset';
 	}
-	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+	if (dateTimeFormat === 'locale') {
+		return new Intl.DateTimeFormat(dateTimeLocale, { dateStyle: 'short', timeStyle: 'short' }).format(date);
+	}
+	return `${formatDate(date)} ${formatTime(date)}`;
 }
 
 /** What to show for a workset: its name, or its creation time when it has no name. */
@@ -389,5 +401,5 @@ export function formatRelativeTime(iso: string | undefined, now: number = Date.n
 	if (days < 30) {
 		return days === 1 ? 'yesterday' : `${days} days ago`;
 	}
-	return new Date(time).toISOString().slice(0, 10);
+	return formatDate(new Date(time));
 }

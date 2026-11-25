@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import { worksetLabel } from './core/model.ts';
 import { MISSING_QUERY } from './fileTree.ts';
 import type { WorkspaceRoots } from './roots.ts';
 import type { WorksetStore } from './store.ts';
@@ -49,7 +48,7 @@ export class WorksetFileDecorations implements vscode.FileDecorationProvider, vs
 				) {
 					this.style = readStyle();
 					this.badge = readBadge();
-					this.update();
+					this.update(true);
 				}
 			}),
 		];
@@ -63,15 +62,16 @@ export class WorksetFileDecorations implements vscode.FileDecorationProvider, vs
 		}
 		let decoration = new vscode.FileDecoration(
 			this.style === 'color' ? undefined : this.badge,
-			`In active workset "${worksetLabel(active)}"`,
+			// Kept short: VS Code adds it to every hover of the file, including in the Workset view.
+			'In active workset',
 			this.style === 'badge' ? undefined : new vscode.ThemeColor(COLOR_ID),
 		);
 		decoration.propagate = true;
 		return decoration;
 	}
 
-	/** Recomputes the marked URIs. All old and new ones are refreshed, since the tooltip names the workset. */
-	private update(): void {
+	/** Recomputes the marked URIs and refreshes the ones that changed (`all`: every old and new one). */
+	private update(all = false): void {
 		let next = new Map<string, vscode.Uri>();
 		for (let entry of this.store.active?.entries ?? []) {
 			let uri = this.roots.uriFor(entry.root, entry.path);
@@ -79,7 +79,7 @@ export class WorksetFileDecorations implements vscode.FileDecorationProvider, vs
 				next.set(uri.toString(), uri);
 			}
 		}
-		let changed = new Map([...this.marked, ...next]);
+		let changed = new Map([...this.marked, ...next].filter(([key]) => all || this.marked.has(key) !== next.has(key)));
 		this.marked = next;
 		if (changed.size) {
 			this.emitter.fire([...changed.values()]);

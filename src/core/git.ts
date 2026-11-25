@@ -55,12 +55,6 @@ export function detectBaseBranch(refNames: Iterable<string>, current: string | u
 	return BASE_CANDIDATES.find((name) => available.has(name) && name !== current);
 }
 
-/** The branch name as a workset name, if it's free (names are unique, ignoring case). */
-export function branchWorksetName(branch: string, existingNames: Iterable<string>): string {
-	let taken = new Set([...existingNames].map((name) => name.toLowerCase()));
-	return taken.has(branch.toLowerCase()) ? '' : branch;
-}
-
 /** Extracts a commit hash from a Timeline item or similar argument (`ref` or `id`). */
 export function commitFromArg(value: unknown): string | undefined {
 	if (typeof value === 'string') {
@@ -126,21 +120,4 @@ export function parseHistoryItemDrag(text: string): HistoryItemRef[] {
 		}
 	}
 	return result;
-}
-
-/** Commit hashes from graph menu arguments: history items (`{ id, parentIds }`), possibly in arrays. */
-export function historyItemCommits(args: readonly unknown[]): string[] {
-	let commits = new Set<string>();
-	let visit = (value: unknown): void => {
-		if (Array.isArray(value)) {
-			value.forEach(visit);
-		} else if (typeof value === 'object' && value !== null) {
-			let { id, parentIds } = value as { id?: unknown; parentIds?: unknown };
-			if (isHash(id) && Array.isArray(parentIds)) {
-				commits.add(id);
-			}
-		}
-	};
-	args.forEach(visit);
-	return [...commits];
 }

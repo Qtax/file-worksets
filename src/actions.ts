@@ -10,7 +10,6 @@ import {
 	removeUnder,
 	sameRoot,
 	sortWorksets,
-	validateWorksetName,
 	worksetLabel,
 	type EntryKind,
 	type SortOrder,
@@ -74,23 +73,18 @@ export class WorksetActions {
 		return false;
 	}
 
-	promptName(title: string, value?: string, exceptId?: string): Thenable<string | undefined> {
+	/** Names are only for display (worksets are identified by ID), so any name is fine, including duplicates. */
+	promptName(title: string, value?: string): Thenable<string | undefined> {
 		return vscode.window.showInputBox({
 			title,
 			prompt: 'Workset name. Leave empty to show the creation time instead.',
 			value,
-			validateInput: (input) => validateWorksetName(input, this.store.all, exceptId),
 		});
 	}
 
 	/** Creates and activates a workset. Without a name it's unnamed and shown by its creation time. */
 	async createWorkset(name = '', entries: readonly WorksetEntry[] = []): Promise<Workset | undefined> {
 		if (!this.requireWorkspace()) {
-			return undefined;
-		}
-		let error = validateWorksetName(name, this.store.all);
-		if (error) {
-			void vscode.window.showErrorMessage(error);
 			return undefined;
 		}
 		let workset = this.store.create(name, entries);
@@ -217,7 +211,7 @@ export class WorksetActions {
 		if (!workset) {
 			return;
 		}
-		let name = await this.promptName('Rename Workset', workset.name, workset.id);
+		let name = await this.promptName('Rename Workset', workset.name);
 		if (name !== undefined) {
 			this.store.rename(workset.id, name);
 		}
@@ -229,14 +223,7 @@ export class WorksetActions {
 			return;
 		}
 		// Copies of unnamed worksets stay unnamed (shown by their own creation time).
-		let suggestion = '';
-		if (workset.name) {
-			suggestion = `${workset.name} (copy)`;
-			for (let n = 2; validateWorksetName(suggestion, this.store.all); n++) {
-				suggestion = `${workset.name} (copy ${n})`;
-			}
-		}
-		let name = await this.promptName('Duplicate Workset', suggestion);
+		let name = await this.promptName('Duplicate Workset', workset.name ? `${workset.name} (copy)` : '');
 		if (name !== undefined) {
 			this.store.create(name, workset.entries);
 		}
