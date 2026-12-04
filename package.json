@@ -43,7 +43,7 @@
 		"test:integration": "vscode-test",
 		"test": "npm run typecheck && npm run lint && npm run test:unit && npm run test:integration",
 		"vscode:prepublish": "node esbuild.mjs --production",
-		"package": "vsce package --no-dependencies --no-rewrite-relative-links",
+		"package": "vsce package --no-dependencies",
 		"lint": "eslint ."
 	},
 	"devDependencies": {

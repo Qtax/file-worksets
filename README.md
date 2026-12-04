@@ -1,6 +1,7 @@
 # File Worksets
 
-A focused, Explorer-like sidebar for the files that matter to the task at hand. Hand-pick files and folders from anywhere in the repo, save them as a named **workset**.
+A focused, Explorer-like sidebar for the files that matter to the task at hand.
+Pick files and folders from anywhere in the workspace, save them as a named **workset**.
 
 ![The Workset and Worksets views in the Explorer, with the status bar hover](images/screenshot.png)
 
