@@ -36,6 +36,7 @@
 	"scripts": {
 		"build": "node esbuild.mjs",
 		"watch": "node esbuild.mjs --watch",
+		"build:icons": "node scripts/build-icon-font.mjs",
 		"typecheck": "tsc -p .",
 		"test:unit": "node --test \"test/unit/**/*.test.ts\"",
 		"pretest:integration": "node esbuild.mjs && node esbuild.mjs --tests",
@@ -58,6 +59,8 @@
 		"eslint": "10.15.0",
 		"eslint-plugin-prefer-let": "4.2.2",
 		"mocha": "12.0.3",
+		"paper": "0.12.20",
+		"svg2ttf": "6.1.0",
 		"typescript": "7.0.2",
 		"typescript-eslint": "8.73.0"
 	},
@@ -86,15 +89,22 @@
 			"file-worksets": {
 				"description": "File Worksets icon (views and status bar)",
 				"default": {
-					"fontPath": "./resources/file-worksets.woff",
+					"fontPath": "./resources/file-worksets.ttf",
 					"fontCharacter": "\\E001"
+				}
+			},
+			"file-worksets-auto-add-edited": {
+				"description": "Auto-add edited files icon",
+				"default": {
+					"fontPath": "./resources/file-worksets.ttf",
+					"fontCharacter": "\\E002"
 				}
 			}
 		},
 		"viewsWelcome": [
 			{
 				"view": "fileWorksets.files",
-				"contents": "\u200b",
+				"contents": "​",
 				"when": "!fileWorksets.filesLoaded"
 			},
 			{
@@ -104,13 +114,8 @@
 			},
 			{
 				"view": "fileWorksets.list",
-				"contents": "\u200b",
+				"contents": "​",
 				"when": "!fileWorksets.listLoaded"
-			},
-			{
-				"view": "fileWorksets.list",
-				"contents": "Group the files you need for a task into a workset. Adding a file creates one automatically.\n[New Workset](command:fileWorksets.createWorkset)",
-				"when": "fileWorksets.listLoaded && workspaceFolderCount > 0"
 			}
 		],
 		"commands": [
@@ -180,7 +185,10 @@
 				"command": "fileWorksets.autoAdd.off",
 				"title": "Auto-Add: Off",
 				"category": "File Worksets",
-				"icon": "$(circle-slash)"
+				"icon": {
+					"light": "resources/auto-add-off-light.svg",
+					"dark": "resources/auto-add-off-dark.svg"
+				}
 			},
 			{
 				"command": "fileWorksets.autoAdd.opened",
@@ -192,7 +200,7 @@
 				"command": "fileWorksets.autoAdd.edited",
 				"title": "Auto-Add: Edited Files",
 				"category": "File Worksets",
-				"icon": "$(edit)"
+				"icon": "$(file-worksets-auto-add-edited)"
 			},
 			{
 				"command": "fileWorksets.addToActiveWorkset",

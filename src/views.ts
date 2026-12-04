@@ -9,7 +9,7 @@ import {
 	type WorksetEntry,
 } from './core/model.ts';
 import { isSameOrUnder } from './core/paths.ts';
-import { isFileNode, nodeId, type FileNode, type FileTreeService, type TreeNode, type WorksetNode } from './fileTree.ts';
+import { isFileNode, isWorksetNode, nodeId, type FileNode, type FileTreeService, type TreeNode, type WorksetNode } from './fileTree.ts';
 import type { Location, WorkspaceRoots } from './roots.ts';
 import { worksetHover } from './hover.ts';
 import type { WorksetStore } from './store.ts';
@@ -143,6 +143,7 @@ const NO_ACTIVE_ACTIONS: readonly ActionNode[] = [
 	// Thin space (U+2009) used to align the text with description row under it (fragile and probably font dependent :-/ )
 	{ kind: 'action', id: 'hint', label: '  No active workset', description: '', tooltip: NO_ACTIVE_TOOLTIP, icon: 'info' },
 	{ kind: 'action', id: 'hint-drop', label: '', description: 'Drop files here to create one', tooltip: NO_ACTIVE_TOOLTIP, icon: 'blank' },
+	{ kind: 'action', id: 'switch', command: 'fileWorksets.switchWorkset', label: 'Switch/New Workset…', icon: 'arrow-swap' },
 	...ADD_ACTIONS,
 ];
 const EMPTY_ACTIONS: readonly ActionNode[] = [
@@ -151,6 +152,51 @@ const EMPTY_ACTIONS: readonly ActionNode[] = [
 	{ kind: 'action', id: 'empty-hint-drop', label: '', description: 'Drop files here to add them', tooltip: EMPTY_TOOLTIP, icon: 'blank' },
 	...ADD_ACTIONS,
 ];
+
+const NO_WORKSETS_ACTIONS: readonly ActionNode[] = [
+	// Thin space (U+2009) used to align the text with description row under it (fragile and probably font dependent :-/ )
+	{ kind: 'action', id: 'list-hint', label: '  No worksets', description: '', icon: 'info' },
+	{ kind: 'action', id: 'list-hint-drop', label: '', description: 'Drop files here to create one', icon: 'blank' },
+	{ kind: 'action', id: 'new-workset', command: 'fileWorksets.createWorkset', label: 'New Workset', icon: 'add' },
+];
+
+/** The "Add Files from Branch" row, or a spinner row while a Git add runs (so it can't be clicked again). */
+function branchRow(branch: string | undefined, busy: string | undefined): ActionNode[] {
+	if (busy) {
+		return [{ kind: 'action', id: 'add-branch', label: 'Adding files…', description: busy, tooltip: `Adding files from ${busy}`, icon: 'loading~spin' }];
+	}
+	if (!branch) {
+		return [];
+	}
+	return [
+		{
+			kind: 'action',
+			id: 'add-branch',
+			command: 'fileWorksets.addBranchFiles',
+			label: 'Add Files from Branch',
+			description: branch,
+			tooltip: `Add the files committed on ${branch} since it left its base branch`,
+			icon: 'git-branch',
+		},
+	];
+}
+
+function actionTreeItem(node: ActionNode): vscode.TreeItem {
+	let item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+	item.id = `action:${node.id}`;
+	item.iconPath = new vscode.ThemeIcon(node.icon);
+	item.description = node.description;
+	item.tooltip = node.tooltip;
+	if (node.command) {
+		item.command = { command: node.command, title: node.label };
+	}
+	item.contextValue = 'action';
+	return item;
+}
+
+function isActionNode(node: unknown): node is ActionNode {
+	return typeof node === 'object' && node !== null && (node as { kind?: unknown }).kind === 'action';
+}
 
 /** "Workset": the files of the active workset, grouped by folder like the Explorer. */
 export class ActiveFilesProvider implements vscode.TreeDataProvider<ActiveNode>, vscode.TreeDragAndDropController<ActiveNode> {
@@ -183,19 +229,7 @@ export class ActiveFilesProvider implements vscode.TreeDataProvider<ActiveNode>,
 	}
 
 	getTreeItem(node: ActiveNode): vscode.TreeItem {
-		if (!isFileNode(node)) {
-			let item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
-			item.id = `action:${node.id}`;
-			item.iconPath = new vscode.ThemeIcon(node.icon);
-			item.description = node.description;
-			item.tooltip = node.tooltip;
-			if (node.command) {
-				item.command = { command: node.command, title: node.label };
-			}
-			item.contextValue = 'action';
-			return item;
-		}
-		return this.tree.toTreeItem(node);
+		return isFileNode(node) ? this.tree.toTreeItem(node) : actionTreeItem(node);
 	}
 
 	async getChildren(node?: ActiveNode): Promise<ActiveNode[]> {
@@ -204,30 +238,7 @@ export class ActiveFilesProvider implements vscode.TreeDataProvider<ActiveNode>,
 		}
 		let children: ActiveNode[] = await this.children(node);
 		if (!node && children.length === 0 && this.store.hasStorage) {
-			children = [...(this.store.active ? EMPTY_ACTIONS : NO_ACTIVE_ACTIONS)];
-			let branch = this.currentBranch?.();
-			let busy = this.gitBusy?.();
-			if (busy) {
-				// Replaces the button while it runs, so it can't be clicked again.
-				children.push({
-					kind: 'action',
-					id: 'add-branch',
-					label: 'Adding files…',
-					description: busy,
-					tooltip: `Adding files from ${busy}`,
-					icon: 'loading~spin',
-				});
-			} else if (branch) {
-				children.push({
-					kind: 'action',
-					id: 'add-branch',
-					command: 'fileWorksets.addBranchFiles',
-					label: 'Add Files from Branch',
-					description: branch,
-					tooltip: `Add the files committed on ${branch} since it left its base branch`,
-					icon: 'git-branch',
-				});
-			}
+			children = [...(this.store.active ? EMPTY_ACTIONS : NO_ACTIVE_ACTIONS), ...branchRow(this.currentBranch?.(), this.gitBusy?.())];
 		}
 		// Only VS Code's own requests count as "loaded"; internal lookups (auto-reveal) don't render anything.
 		if (!node && !this.loaded) {
@@ -319,8 +330,11 @@ export class ActiveFilesProvider implements vscode.TreeDataProvider<ActiveNode>,
 	}
 }
 
+/** A row in the Worksets list: a workset, a file inside one, or an empty-state row. */
+export type ListNode = TreeNode | ActionNode;
+
 /** "Worksets": every saved workset; expand one to browse its files. */
-export class WorksetsProvider implements vscode.TreeDataProvider<TreeNode>, vscode.TreeDragAndDropController<TreeNode> {
+export class WorksetsProvider implements vscode.TreeDataProvider<ListNode>, vscode.TreeDragAndDropController<ListNode> {
 	readonly dropMimeTypes = [ENTRIES_MIME, URI_LIST, HISTORY_ITEM_MIME];
 	readonly dragMimeTypes = [ENTRIES_MIME, URI_LIST];
 	private readonly emitter = new vscode.EventEmitter<void>();
@@ -341,20 +355,22 @@ export class WorksetsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		this.emitter.fire();
 	}
 
-	getTreeItem(node: TreeNode): vscode.TreeItem {
+	getTreeItem(node: ListNode): vscode.TreeItem {
+		if (isActionNode(node)) {
+			return actionTreeItem(node);
+		}
 		if (isFileNode(node)) {
 			return this.tree.toTreeItem(node);
 		}
 		let workset = this.store.get(node.id);
 		let isActive = this.store.active?.id === node.id;
-		let name = workset ? worksetLabel(workset) : '';
 		let item = new vscode.TreeItem(
-			isActive ? { label: name, highlights: [[0, name.length]] } : name,
+			workset ? worksetLabel(workset) : '',
 			vscode.TreeItemCollapsibleState.Collapsed,
 		);
 		item.id = `workset:${node.id}`;
 		item.iconPath = new vscode.ThemeIcon(isActive ? 'pass-filled' : 'circle-large-outline');
-		item.description = workset ? `${isActive ? 'active · ' : ''}${describeWorkset(workset)}` : '';
+		item.description = workset ? describeWorkset(workset) : '';
 		item.contextValue = isActive ? 'workset.active' : 'workset';
 		// The tooltip is left out here and built in resolveTreeItem when hovered, so its relative times are current.
 		if (!isActive) {
@@ -363,33 +379,46 @@ export class WorksetsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		return item;
 	}
 
-	resolveTreeItem(item: vscode.TreeItem, node: TreeNode): vscode.TreeItem {
-		let workset = isFileNode(node) ? undefined : this.store.get(node.id);
+	resolveTreeItem(item: vscode.TreeItem, node: ListNode): vscode.TreeItem {
+		let workset = isWorksetNode(node) ? this.store.get(node.id) : undefined;
 		if (workset) {
 			item.tooltip = worksetHover(workset, this.store.lastUsedTimes);
 		}
 		return item;
 	}
 
-	async getChildren(node?: TreeNode): Promise<TreeNode[]> {
+	async getChildren(node?: ListNode): Promise<ListNode[]> {
 		await this.store.whenLoaded();
+		if (isActionNode(node)) {
+			return [];
+		}
 		if (!node) {
 			if (!this.loaded) {
 				this.loaded = true;
 				markLoaded('fileWorksets.listLoaded');
 			}
-			return sortedWorksets(this.store).map((w): WorksetNode => ({ kind: 'workset', id: w.id }));
+			let worksets = sortedWorksets(this.store).map((w): WorksetNode => ({ kind: 'workset', id: w.id }));
+			// Rows instead of welcome content, which would hide the tree and so can't take drops.
+			if (worksets.length === 0 && this.store.hasStorage) {
+				return [...NO_WORKSETS_ACTIONS];
+			}
+			return worksets;
 		}
 		return isFileNode(node)
 			? this.tree.getChildren('list', node.worksetId, node)
 			: this.tree.getChildren('list', node.id);
 	}
 
-	handleDrag(source: readonly TreeNode[], dataTransfer: vscode.DataTransfer): void {
-		setDragData(source, dataTransfer, this.actions);
+	handleDrag(source: readonly ListNode[], dataTransfer: vscode.DataTransfer): void {
+		let nodes = source.filter((node): node is TreeNode => !isActionNode(node));
+		if (nodes.length) {
+			setDragData(nodes, dataTransfer, this.actions);
+		}
 	}
 
-	async handleDrop(target: TreeNode | undefined, dataTransfer: vscode.DataTransfer): Promise<void> {
+	async handleDrop(dropTarget: ListNode | undefined, dataTransfer: vscode.DataTransfer): Promise<void> {
+		// Empty-state rows count as empty space: dropping there creates a new workset.
+		let target = isActionNode(dropTarget) ? undefined : dropTarget;
 		let targetId = target === undefined ? undefined : isFileNode(target) ? target.worksetId : target.id;
 		let payload = await payloadFrom(dataTransfer);
 		if (payload && targetId !== undefined && payload.sources.length > 0 && payload.sources.every((id) => id === targetId)) {

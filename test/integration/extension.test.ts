@@ -383,7 +383,7 @@ suite('File Worksets', () => {
 			assert.equal(api.activeView.description, undefined);
 			assert.deepEqual(await children(), []);
 			let rows = (await api.activeFiles.getChildren()).map((n) => api.activeFiles.getTreeItem(n).command?.command);
-			assert.deepEqual(rows, [undefined, undefined, 'fileWorksets.addActiveEditor', 'fileWorksets.addOpenEditors']);
+			assert.deepEqual(rows, [undefined, undefined, 'fileWorksets.switchWorkset', 'fileWorksets.addActiveEditor', 'fileWorksets.addOpenEditors']);
 
 			// Auto-add defaults to edited files; with no active workset nothing may change.
 			let before = snapshot();
@@ -458,6 +458,10 @@ suite('File Worksets', () => {
 			assert.ok(decoration('src/a.ts')?.color, 'tinted by default');
 			assert.equal(decoration('src/a.ts')?.badge, undefined, 'no badge by default');
 			assert.equal(decoration('src/a.ts')?.propagate, true, 'parent folders get the "contains" dot');
+			// Parent folders are colored directly, so collapsed folders are colored before they're opened.
+			assert.ok(decoration('src')?.color, 'parent folder tinted');
+			assert.equal(decoration('src')?.propagate, undefined);
+			assert.equal(decoration('src/lib'), undefined, 'sibling folders are not');
 			assert.ok(decoration('docs'));
 			assert.equal(decoration('docs/readme.md'), undefined, 'contents of a folder entry are not marked');
 			assert.equal(decoration('src/lib/b.ts'), undefined);
@@ -465,6 +469,7 @@ suite('File Worksets', () => {
 			await config().update('explorerDecoration', 'badge', vscode.ConfigurationTarget.Global);
 			assert.equal(decoration('src/a.ts')?.badge, '★');
 			assert.equal(decoration('src/a.ts')?.color, undefined);
+			assert.equal(decoration('src'), undefined, 'badge mode: parent folders only get the "contains" dot');
 			await config().update('explorerDecoration', 'off', vscode.ConfigurationTarget.Global);
 			assert.equal(decoration('src/a.ts'), undefined);
 			await config().update('explorerDecoration', undefined, vscode.ConfigurationTarget.Global);
@@ -573,6 +578,34 @@ suite('File Worksets', () => {
 			assert.equal(api.store.changeable, true);
 			assert.deepEqual(slow.writes, []);
 			assert.deepEqual(fast.writes, [], 'the older switch must not migrate into the newer storage');
+		} finally {
+			await api.store.useBackend(new FileStorageBackend(folder));
+		}
+	});
+
+	test('with no worksets, the Worksets list shows droppable rows instead of welcome content', async () => {
+		let folder = vscode.workspace.workspaceFolders?.[0];
+		assert.ok(folder);
+		let empty: StorageBackend = {
+			description: 'empty storage',
+			onDidChangeExternally: () => ({ dispose: () => undefined }),
+			read: async () => undefined,
+			write: async () => undefined,
+			dispose: () => undefined,
+		};
+		try {
+			await api.store.useBackend(empty);
+			let rows = await api.worksets.getChildren();
+			let commands = rows.map((n) => (n.kind === 'action' ? n.command : n.kind));
+			assert.deepEqual(commands.slice(0, 3), [undefined, undefined, 'fileWorksets.createWorkset']);
+
+			// Dropping on a hint row creates a workset, like dropping on empty space.
+			let drop = new vscode.DataTransfer();
+			drop.set('text/uri-list', new vscode.DataTransferItem(uri('src/a.ts').toString()));
+			await api.worksets.handleDrop(rows[1], drop);
+			assert.equal(api.store.all.length, 1);
+			assert.deepEqual(api.store.all[0]?.entries.map((e) => e.path), ['src/a.ts']);
+			assert.ok((await api.worksets.getChildren()).every((n) => n.kind === 'workset'));
 		} finally {
 			await api.store.useBackend(new FileStorageBackend(folder));
 		}

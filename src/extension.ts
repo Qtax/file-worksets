@@ -8,11 +8,11 @@ import { GitActions } from './gitActions.ts';
 import { statusBarHover } from './hover.ts';
 import { WorksetFileDecorations } from './decorations.ts';
 import { setDateTimeFormat, touchIndex, worksetLabel, type SortOrder } from './core/model.ts';
-import { FileTreeService, isFileNode, isWorksetNode, MissingFileDecorations, type FileNode, type TreeNode } from './fileTree.ts';
+import { FileTreeService, isFileNode, isWorksetNode, MissingFileDecorations, type FileNode } from './fileTree.ts';
 import { WorkspaceRoots } from './roots.ts';
 import { FileStorageBackend, MementoStorageBackend, STORAGE_FILE, type StorageBackend } from './storage.ts';
 import { WorksetStore } from './store.ts';
-import { ACTIVE_VIEW_ID, ActiveFilesProvider, LIST_VIEW_ID, WorksetsProvider, type ActiveNode } from './views.ts';
+import { ACTIVE_VIEW_ID, ActiveFilesProvider, LIST_VIEW_ID, WorksetsProvider, type ActiveNode, type ListNode } from './views.ts';
 
 /** Must match the view's `name` in package.json. */
 const ACTIVE_VIEW_NAME = 'Workset';
@@ -23,7 +23,7 @@ export interface FileWorksetsApi {
 	readonly activeFiles: ActiveFilesProvider;
 	readonly worksets: WorksetsProvider;
 	readonly activeView: vscode.TreeView<ActiveNode>;
-	readonly listView: vscode.TreeView<TreeNode>;
+	readonly listView: vscode.TreeView<ListNode>;
 	readonly revealer: ActiveEditorRevealer;
 	readonly decorations: WorksetFileDecorations;
 	readonly git: GitService;
@@ -111,7 +111,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileWo
 	worksets.dropCommits = (commits, target) => gitActions.addCommits(commits, target);
 	context.subscriptions.push(store, activeFiles, worksets, new AutoAdder(store, roots), deletions, git, gitActions);
 	// The empty-state rows show the current branch.
-	context.subscriptions.push(git.onDidChange(() => activeFiles.refresh()), gitActions.onDidChangeBusy(() => activeFiles.refresh()));
+	context.subscriptions.push(git.onDidChange(() => refreshViews()), gitActions.onDidChangeBusy(() => refreshViews()));
 
 	let activeView = vscode.window.createTreeView(ACTIVE_VIEW_ID, {
 		treeDataProvider: activeFiles,
@@ -505,7 +505,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileWo
 		// From a keybinding there's no clicked item, and the API doesn't expose the focused row,
 		// so rename only works on a single selected item.
 		let fromKey = primary === ACTIVE_VIEW_ID || primary === LIST_VIEW_ID;
-		let selection: readonly (TreeNode | ActiveNode)[] = primary === LIST_VIEW_ID ? listView.selection : activeView.selection;
+		let selection: readonly (ListNode | ActiveNode)[] = primary === LIST_VIEW_ID ? listView.selection : activeView.selection;
 		if (fromKey && selection.length !== 1) {
 			if (selection.length > 1) {
 				void vscode.window.showInformationMessage('File Worksets: Select a single item to rename.');
