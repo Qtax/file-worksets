@@ -3,6 +3,13 @@
 All notable changes to File Worksets are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 
+## [Unreleased]
+
+### Development
+
+- The publish workflow now also creates a GitHub release, with the `.vsix` attached and the changelog entries as its text.
+
+
 ## [0.1.1] - 2026-12-08
 
 ### Changed

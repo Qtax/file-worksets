@@ -71,7 +71,7 @@ git push --follow-tags   # the release commit and its tag; the tag starts the pu
 2. `version` runs `scripts/release-changelog.ts`, which turns the `[Unreleased]` heading into the new version's, with today's date and a link to the changes on GitHub.
 3. npm commits the version bump and the changelog as "release X.Y.Z", and tags the commit `vX.Y.Z`.
 
-Pushing the tag starts `.github/workflows/publish.yml` on GitHub Actions. It checks that the tag matches the version in `package.json`, then builds and publishes with `vsce publish --oidc`. It doesn't run the tests; `preversion` already has.
+Pushing the tag starts `.github/workflows/publish.yml` on GitHub Actions. It checks that the tag matches the version in `package.json`, builds the `.vsix` and publishes it with `vsce publish --oidc`. Then it creates a GitHub release for the tag, with the same `.vsix` attached and that version's `CHANGELOG.md` entries as its text. It doesn't run the tests; `preversion` already has.
 
 The workflow signs in through Marketplace Trusted Publishing, so no access token is stored. That needs a policy, created once: on the [publisher management page](https://marketplace.visualstudio.com/manage)
 
@@ -86,7 +86,7 @@ The workflow signs in through Marketplace Trusted Publishing, so no access token
 	- The font's icons as SVGs.
 	- The original 1024×1024 listing icon, from which the 256×256 `resources/icon.png` is cropped and masked.
 - `scripts/`: development scripts.
-- `.github/workflows/`: the GitHub Actions workflow that publishes a release.
+- `.github/workflows/`: the GitHub Actions workflow that publishes a release and creates its GitHub release.
 - `dist/` and `out/`: build output (the extension bundle and the compiled integration tests). Not in Git.
 
 

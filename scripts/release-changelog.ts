@@ -1,9 +1,10 @@
 /**
  * Stamps CHANGELOG.md for a release. Run by `npm version` through the `preversion` and `version`
- * scripts in package.json:
+ * scripts in package.json, and by the publish workflow for the GitHub release's text:
  *
  *   node scripts/release-changelog.ts --check   only check that there is something to release
  *   node scripts/release-changelog.ts           turn the [Unreleased] heading into the new version's
+ *   node scripts/release-changelog.ts --notes   print the entries of the version in package.json
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -27,6 +28,12 @@ function main() {
 	let repository = manifest.repository.url.replace(/^git\+/, '').replace(/\.git$/, '');
 
 	try {
+		if (process.argv.includes('--notes')) {
+			console.log(releaseNotes(readFileSync(CHANGELOG, 'utf8'), manifest.version));
+
+			return;
+		}
+
 		let released = releaseChangelog(readFileSync(CHANGELOG, 'utf8'), version, today(), repository);
 
 		if (!check) {
@@ -70,6 +77,25 @@ export function releaseChangelog(changelog: string, version: string, date: strin
 	spaceHeading(lines, unreleased);
 
 	return withLinks(lines, version, previous, repository).join(eol);
+}
+
+/** The entries under a version's heading, without the heading: the text of that version's GitHub release. */
+export function releaseNotes(changelog: string, version: string): string {
+	let lines = changelog.split(/\r?\n/);
+	let heading = lines.findIndex((line) => line.startsWith(`## [${version}]`));
+
+	if (heading < 0) {
+		throw new Error(`no [${version}] heading`);
+	}
+
+	let end = lines.findIndex((line, index) => index > heading && (line.startsWith('## ') || LINK_DEFINITION.test(line)));
+	let notes = lines.slice(heading + 1, end < 0 ? undefined : end).join('\n').trim();
+
+	if (!notes) {
+		throw new Error(`nothing under [${version}]`);
+	}
+
+	return notes;
 }
 
 /** Two blank lines before a heading, or one when it directly follows another heading. */

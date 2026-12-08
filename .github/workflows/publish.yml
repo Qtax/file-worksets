@@ -1,4 +1,6 @@
-# Publishes the extension to the Visual Studio Marketplace when a release tag (vX.Y.Z) is pushed.
+# Publishes the extension to the Visual Studio Marketplace when a release tag (vX.Y.Z) is pushed, and
+# creates a GitHub release for the tag with the same .vsix attached and the version's changelog
+# entries as its text.
 # Signs in with Marketplace Trusted Publishing (OIDC), so no access token is stored. That needs a
 # Trusted Publishing policy for this repository and this file's name on the publisher's page:
 # https://marketplace.visualstudio.com/manage
@@ -16,7 +18,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # to create the GitHub release
       id-token: write
     steps:
       - uses: actions/checkout@v7
@@ -36,5 +38,17 @@ jobs:
             exit 1
           fi
 
-      - name: Publish
-        run: npx vsce publish --no-dependencies --oidc
+      # Fails before anything is published if the changelog has no entries for this version.
+      - name: Write the release notes
+        run: node scripts/release-changelog.ts --notes > "$RUNNER_TEMP/notes.md"
+
+      - name: Package
+        run: npx vsce package --no-dependencies
+
+      - name: Publish to the Marketplace
+        run: npx vsce publish --oidc --packagePath file-worksets-*.vsix
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" file-worksets-*.vsix --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
