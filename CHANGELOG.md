@@ -3,7 +3,7 @@
 All notable changes to File Worksets are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 
-## [Unreleased]
+## [0.1.1] - 2026-12-08
 
 ### Changed
 
@@ -40,4 +40,5 @@ Initial release.
 - Date and time format setting (`fileWorksets.dateTimeFormat`): ISO by default, or VS Code's display language.
 
 
+[0.1.1]: https://github.com/qtax/file-worksets/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/qtax/file-worksets/releases/tag/v0.1.0
