@@ -2,6 +2,20 @@
 
 All notable changes to File Worksets are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- Marketplace listing: new description and keywords, to make the extension easier to find.
+- README: added "Getting started".
+
+
+### Development
+
+- Added `AGENTS.md` and `MARKETPLACE-SEARCH.md`. `FEATURES.md` is no longer packaged.
+- `npm version` now stamps this file and tags the release.
+- Unix line endings everywhere (`.editorconfig`, `.gitattributes`).
+
 
 ## [0.1.0] - 2026-12-04
 
@@ -21,3 +35,6 @@ Initial release.
 - Marks for the active workset's files in the Explorer (`fileWorksets.explorerDecoration`).
 - Storage in VS Code's workspace storage by default, or in `.vscode/file-worksets.json` to share through the repository (`fileWorksets.storageLocation`).
 - Date and time format setting (`fileWorksets.dateTimeFormat`): ISO by default, or VS Code's display language.
+
+
+[0.1.0]: https://github.com/qtax/file-worksets/releases/tag/v0.1.0

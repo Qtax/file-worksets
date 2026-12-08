@@ -1,7 +1,7 @@
 {
 	"name": "file-worksets",
 	"displayName": "File Worksets",
-	"description": "Pick the files that matter for a task, save them as named worksets, and browse them in a focused Explorer-like tree view.",
+	"description": "Group the files that matter for a task into named worksets, and browse them in a focused Explorer-like tree view.",
 	"version": "0.1.0",
 	"publisher": "qtax",
 	"license": "MIT",
@@ -10,11 +10,11 @@
 		"Other"
 	],
 	"keywords": [
-		"workset",
-		"working set",
-		"files",
-		"explorer",
-		"task"
+		"worksets", "working sets", "file groups", "file grouping", "file organizer",
+		"favorites", "file bookmarks", "pinned files",
+		"virtual folders", "project scopes", "focus", "context switching", "task",
+		"explorer", "sidebar", "workspace", "organize files",
+		"branch files", "changed files", "git"
 	],
 	"repository": {
 		"type": "git",
