@@ -12,6 +12,11 @@ trim_trailing_whitespace = true
 [*.md]
 trim_trailing_whitespace = false
 
+# YAML doesn't allow tabs
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
+
 # generated
 [package-lock.json]
 indent_style = unset

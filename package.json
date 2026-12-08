@@ -44,6 +44,8 @@
 		"test": "npm run typecheck && npm run lint && npm run test:unit && npm run test:integration",
 		"vscode:prepublish": "node esbuild.mjs --production",
 		"package": "vsce package --no-dependencies",
+		"preversion": "node scripts/release-changelog.ts --check && npm test",
+		"version": "node scripts/release-changelog.ts && git add CHANGELOG.md",
 		"lint": "eslint ."
 	},
 	"devDependencies": {

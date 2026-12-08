@@ -1,0 +1,2 @@
+# Unix line endings in the working tree on every platform, whatever `core.autocrlf` is set to.
+* text=auto eol=lf

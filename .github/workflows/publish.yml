@@ -1,0 +1,40 @@
+# Publishes the extension to the Visual Studio Marketplace when a release tag (vX.Y.Z) is pushed.
+# Signs in with Marketplace Trusted Publishing (OIDC), so no access token is stored. That needs a
+# Trusted Publishing policy for this repository and this file's name on the publisher's page:
+# https://marketplace.visualstudio.com/manage
+name: Publish
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm ci
+
+      - name: Check that the tag matches the version in package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($version)"
+            exit 1
+          fi
+
+      - name: Publish
+        run: npx vsce publish --no-dependencies --oidc

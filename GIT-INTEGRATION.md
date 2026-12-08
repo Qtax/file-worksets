@@ -8,6 +8,7 @@ New ways to fill a workset from Git, and a record of where each workset was crea
 2. **Add Files from Commit…:** files changed in one commit, the current one or any other.
 3. **Created at:** every new workset records the branch and commit it was created at.
 
+
 ## Foundation: VS Code's Git API
 
 The built-in Git extension (`vscode.git`) exposes a stable API (`getAPI(1)`) with everything needed, so the extension never runs `git` itself:
@@ -27,11 +28,13 @@ The built-in Git extension (`vscode.git`) exposes a stable API (`getAPI(1)`) wit
 - Right after startup the API can still be initializing (`api.state` / `onDidChangeState`). Commands wait for `initialized`, with a timeout.
 - Everything is **read-only**: nothing checks out, stashes, fetches or modifies the repository. This keeps "switching has no side effects" true.
 
+
 ### Choosing the repository
 
 1. The repository of the active editor's file, if any.
 2. Otherwise, the only repository in the workspace.
 3. Otherwise (multi-root, nested repositories), a Quick Pick of repositories.
+
 
 ## 1. Add Files from Branch
 
@@ -63,6 +66,7 @@ Add Files from Branch (button, menu, palette)
   → status bar: "Added 23 files from feature/login (4 already in)"
 ```
 
+
 ## 2. Add Files from Commit…
 
 - **Picker:** a Quick Pick of recent commits (`log`, about 100), each showing the short hash and the subject, with author and relative date as detail. HEAD is first, marked *current*.
@@ -71,6 +75,7 @@ Add Files from Branch (button, menu, palette)
 - **Deleted files** are skipped, and **renames** use the new path.
 - **Files that no longer exist** in the working tree (deleted or renamed after that commit) are **skipped** and counted: *"Added 12 files from 1a2b3c4 (3 no longer exist)"*.
 - Adding works as for branches: to the active workset, or a new one if none is active. The confirmation above 200 files applies too.
+
 
 ## 3. Record the branch and commit at creation
 
@@ -100,6 +105,7 @@ Add Files from Branch (button, menu, palette)
 
 **Naming:** a workset created *by* Add Files from Branch is named after the branch (for example `feature/login`). So is an active workset that's unnamed and still empty. Names don't have to be unique.
 
+
 ## UI entry points
 
 | Where | Items |
@@ -117,6 +123,7 @@ Add Files from Branch (button, menu, palette)
 - **Right-clicking a commit** (`scm/historyItem/context`) is a **proposed API** (`contribSourceControlHistoryItemMenu`, proposed since January 2024). Extensions using it can't be published to the Marketplace, so it's not used; see the FEATURES.md to-do list. Its arguments would be the repository (`rootUri`) and the selected history items (`{ id, parentIds }`).
 - **Files inside an expanded commit:** not possible. Their menu (`SCMHistoryItemChangeContext`) isn't open to extensions at all, and they carry no drag data.
 
+
 ## Edge cases
 
 - **Several repositories:** the active editor's repository, otherwise a picker.
@@ -126,6 +133,7 @@ Add Files from Branch (button, menu, palette)
 - **Submodules:** treated as separate repositories. Their files are added only if they're inside a workspace folder.
 - **Large results:** confirmation above 200 files; the add itself is one batched update.
 - **Git still initializing:** commands wait for the API to be ready, with a timeout and a message.
+
 
 ## Implementation plan
 

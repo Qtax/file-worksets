@@ -42,6 +42,7 @@
 - **No active workset** and **empty workset** are shown as rows in the Workset view instead of welcome content, because welcome content hides the tree and the view's message area isn't a drop target either. A hint ("No active workset" / "This workset is empty", with a dimmed "Drop files here to create one" / "…to add them" on the next line; full text in the tooltip) is followed by **Add Active Editor** and **Add All Open Editors** rows that act as buttons (with no active workset, a **Switch/New Workset…** row comes first). Dropping anywhere in the view, including on these rows, creates a new workset or adds to the empty one.
 - **No worksets:** the Worksets list shows the same kind of rows ("No worksets", dimmed "Drop files here to create one", then **New Workset**). Dropping there creates a new workset.
 
+
 ### Managing worksets
 
 - Create, rename, duplicate, and delete worksets. The active workset can also be deleted from the Workset view "…" (More Actions) menu. Deleting happens right away, without a confirmation dialog. A notification ("Deleted workset "…".") offers **Undo**, which brings the worksets back with the same ID, name, creation time, files, and last-used time. A deleted active workset becomes active again, unless you've activated another one in the meantime.
@@ -64,6 +65,7 @@
   - **No Active Workset** in Switch/New Workset.
 - Explicitly adding files (menu, toolbar, drag and drop) while no workset is active creates a new unnamed workset and activates it.
 
+
 ### Adding and removing
 
 - **Explorer context menu:** **Add to Active Workset** works on single or multi-selections of files and folders. It's the only File Worksets entry there; if no workset is active, a new one is created. **Add to Workset…** (pick the workset) is still in the Command Palette.
@@ -75,6 +77,7 @@
 - **Folder entries** include everything in the folder. The contents come from disk when you expand the folder, so new and deleted files show up automatically. Entries matching `files.exclude` are hidden. Conditional patterns (`"when": "$(basename).ts"`) aren't supported, and invalid patterns are skipped. Folder entries are labeled "entire folder".
 - **Remove from Workset** (inline ✕ button or context menu) removes only the reference. Removing an implicit folder or a workspace-root node removes all entries under it, without asking. Files that are shown only because their parent folder was added can't be removed individually; you'll be told which folder includes them.
 - **Remove Missing Files from Workset** cleans up references whose files no longer exist.
+
 
 ### Git
 
@@ -95,6 +98,7 @@ Uses VS Code's built-in Git extension, read-only. Without Git or a repository, t
   - **Files inside an expanded commit** can't be added from the graph: VS Code doesn't let extensions contribute to their context menu (not even as a proposed API), and they don't carry drag data.
 - **Created at:** new worksets record the branch and commit they were created at (`"git": { "branch", "commit" }` in storage, plus `root` in multi-root). Shown in the hovers of the status bar item and of worksets in the list (a branch line such as `feature/login` @ `1a2b3c4`), and in the Switch/New Workset picker. Older worksets have no record.
 
+
 ### Auto-add
 
 - The `fileWorksets.autoAdd` setting adds files to the active workset automatically:
@@ -106,6 +110,7 @@ Uses VS Code's built-in Git extension, read-only. Without Git or a repository, t
 - Nothing is added while no workset is active, and you're never prompted. The storage file `.vscode/file-worksets.json` itself is never added.
 - A removed file comes back if you open or edit it again while auto-add is on.
 
+
 ### Drag and drop
 
 - From the Explorer or editor tabs onto **Workset view**: adds the items to the active workset. With no active workset, dropping there creates a new one from the dropped items.
@@ -116,6 +121,7 @@ Uses VS Code's built-in Git extension, read-only. Without Git or a repository, t
 - Dragging files out of either view into the editor area opens them.
 - **Copy to Workset…** and **Move to Workset…** context menu commands handle explicit copy and move.
 - Dropping items onto the workset they came from, or adding only items that are already in the workset, shows "Already in "WORKSET". Nothing changed." in the status bar. VS Code doesn't let extensions show a "not allowed" cursor or suppress the drop highlight for a specific target.
+
 
 ### Explorer-style context menu
 
@@ -137,6 +143,7 @@ VS Code doesn't let extensions reuse the Explorer's own context menu in their vi
   - Cut/Copy/Paste use the Explorer's internal clipboard.
   - Items contributed by other extensions (Git, Timeline, etc.) only appear in the real Explorer.
 
+
 ### Persistence
 
 - Workset definitions are saved automatically. Where they go depends on `fileWorksets.storageLocation`:
@@ -155,6 +162,7 @@ VS Code doesn't let extensions reuse the Explorer's own context menu in their vi
 - Changing `fileWorksets.storageLocation` copies your worksets to the new location if it's empty. Otherwise the worksets already stored there are loaded.
 - Loaded data is validated. Absolute paths, drive letters, and `.`/`..` segments are rejected, so a committed file can't point outside the workspace.
 
+
 ### Missing, deleted and renamed files
 
 - **Deleted in VS Code** (Explorer, Delete commands, refactorings, anything using `onDidDeleteFiles`): the file or folder is removed from **all** worksets automatically. A status bar message says how many items were removed.
@@ -163,6 +171,7 @@ VS Code doesn't let extensions reuse the Explorer's own context menu in their vi
 - **Gone from disk for other reasons** (switching git branches, `git checkout`, deleting from a terminal or another app): references are **kept**. They're greyed out with a `!` badge and labeled "missing", and they return to normal when the file reappears. VS Code only fires `onDidDeleteFiles` for its own deletes, which is what makes this distinction possible.
 - Renaming or moving files and folders through VS Code (Explorer, refactorings) updates the references in all worksets.
 - The views refresh automatically, debounced, when files are created or deleted at or under a referenced path.
+
 
 ### Engineering
 
@@ -176,6 +185,7 @@ VS Code doesn't let extensions reuse the Explorer's own context menu in their vi
 - Integration tests use `@vscode/test-cli` and run in a real VS Code against a temporary copy of a fixture workspace. They cover adding, no-op re-adds, tree shape, folder entries, persistence, external reloads (including restoring older content), switching without side effects, removal, renames, missing files, and drag-and-drop through the real drag-data serialization.
 - Drag and drop between the views carries workset references as a JSON string in a custom MIME type. Tree element objects aren't passed between views, so this is what works. The data is validated when dropped.
 - Saves are queued. Reloads wait for pending writes and drop reads that raced with local edits or a storage switch. A failed write is retried on the next change.
+
 
 ## Next / left to do
 
@@ -191,6 +201,7 @@ VS Code doesn't let extensions reuse the Explorer's own context menu in their vi
   - Inline rename in the tree. VS Code has no API for it, not even a proposed one; renaming uses an input box.
 - [ ] **Filter/find in the Workset view.** The built-in tree find widget works. A filter for workset names in the Worksets view would help when there are many worksets.
 
+
 ### Automation ideas
 
 - [ ] Create a workset from search results, a PR, or Problems.
@@ -198,6 +209,7 @@ VS Code doesn't let extensions reuse the Explorer's own context menu in their vi
 - [ ] Auto-add ignore list (globs such as `**/*.lock` or generated files), or limiting auto-add to files under certain folders.
 - [ ] Suggest related files, for example a test next to its source (`foo.ts` ↔ `foo.test.ts`).
 - [ ] Optionally restore a workset's editors on switch. This would be opt-in, since switching must have no side effects by default.
+
 
 ### Robustness and polish
 

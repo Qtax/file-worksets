@@ -2,6 +2,7 @@
 
 All notable changes to File Worksets are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+
 ## [Unreleased]
 
 ### Changed
@@ -14,12 +15,14 @@ All notable changes to File Worksets are documented here. The format follows [Ke
 
 - Added `AGENTS.md` and `MARKETPLACE-SEARCH.md`. `FEATURES.md` is no longer packaged.
 - `npm version` now stamps this file and tags the release.
+- New GitHub Actions workflow that publishes the extension when a release tag is pushed.
 - Unix line endings everywhere (`.editorconfig`, `.gitattributes`).
 
 
 ## [0.1.0] - 2026-12-04
 
 Initial release.
+
 
 ### Added
 

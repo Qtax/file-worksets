@@ -56,6 +56,26 @@ To check the minimum VS Code version in `engines.vscode`, run the integration te
 Press <kbd>F5</kbd> in VS Code to launch an Extension Development Host.
 
 
+### Releasing
+
+Commit everything first, then run:
+
+```sh
+npm version patch        # or minor, major, or an exact version such as 0.2.0
+git push --follow-tags   # the release commit and its tag; the tag starts the publish workflow
+```
+
+`npm version` does this:
+
+1. `preversion` checks that `CHANGELOG.md` has entries under `[Unreleased]` and runs the tests.
+2. `version` runs `scripts/release-changelog.ts`, which turns the `[Unreleased]` heading into the new version's, with today's date and a link to the changes on GitHub.
+3. npm commits the version bump and the changelog as "release X.Y.Z", and tags the commit `vX.Y.Z`.
+
+Pushing the tag starts `.github/workflows/publish.yml` on GitHub Actions. It checks that the tag matches the version in `package.json`, then builds and publishes with `vsce publish --oidc`. It doesn't run the tests; `preversion` already has.
+
+The workflow signs in through Marketplace Trusted Publishing, so no access token is stored. That needs a policy, created once: on the [publisher management page](https://marketplace.visualstudio.com/manage)
+
+
 ### Folders
 
 - `src/`: the extension's source. `src/core/` holds the logic that doesn't depend on VS Code, which is what the unit tests cover.
@@ -66,6 +86,7 @@ Press <kbd>F5</kbd> in VS Code to launch an Extension Development Host.
 	- The font's icons as SVGs.
 	- The original 1024×1024 listing icon, from which the 256×256 `resources/icon.png` is cropped and masked.
 - `scripts/`: development scripts.
+- `.github/workflows/`: the GitHub Actions workflow that publishes a release.
 - `dist/` and `out/`: build output (the extension bundle and the compiled integration tests). Not in Git.
 
 
